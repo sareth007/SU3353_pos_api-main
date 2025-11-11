@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from flask import jsonify, request
 from app import app, db
 from model.product import Product
@@ -33,85 +35,94 @@ def get_product(id):
         'stock': product.stock
     }), 200
 
-
-
 @app.post('/product/create')
 def create_product():
-    data = request.get_json()
-    if not data:
-        return {'message': 'No product provided'}, 400
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'message': 'No product provided'}), 400
 
-    if not data.get('name'):
-        return {'message': 'name is required'}, 400
-    if not data.get('category_id'):
-        return {'message': 'category_id is required'}, 400
-    if data.get('cost') is None:
-        return {'message': 'cost is required'}, 400
-    if data.get('price') is None:
-        return {'message': 'price is required'}, 400
-    if data.get('stock') is None:
-        return {'message': 'stock is required'}, 400
+        # Required field checks
+        required_fields = ['name', 'category_id', 'cost', 'price', 'stock']
+        for field in required_fields:
+            if data.get(field) is None:
+                return jsonify({'message': f'{field} is required'}), 400
 
-    # Check category exists
-    category = Category.query.get(data.get('category_id'))
-    if not category:
-        return {'message': 'Category not found'}, 404
+        # Check category exists
+        category = Category.query.get(data['category_id'])
+        if not category:
+            return jsonify({'message': 'Category not found'}), 404
 
-    product_obj = Product(
-        name=data.get('name'),
-        category_id=data.get('category_id'),
-        cost=data.get('cost'),
-        price=data.get('price'),
-        stock=data.get('stock')
-    )
-    db.session.add(product_obj)
-    db.session.commit()
+        # Create new product
+        product_obj = Product(
+            name=data['name'],
+            category_id=data['category_id'],
+            cost=Decimal(str(data['cost'])),
+            price=Decimal(str(data['price'])),
+            stock=data['stock']
+        )
 
-    last_id = product_obj.id
-    last_product = get_product_detail(last_id)
+        db.session.add(product_obj)
+        db.session.commit()
 
-    return {
-        'message': 'Product created successfully',
-        'product_id': product_obj.id,
-        'product': last_product
-    }, 201
+        return jsonify({
+            'message': 'Product created successfully',
+            'product_id': product_obj.id
+        }), 201
+
+    except Exception as e:
+        db.session.rollback()
+        # Show the real error message to help you debug
+        return jsonify({'error': str(e)}), 500
 
 
 @app.put('/product/update')
 def update_product():
-    data = request.get_json()
-    if not data:
-        return {'message': 'No product provided'}, 400
-    if not data.get('id'):
-        return {'message': 'id is required'}, 400
-    if not data.get('name'):
-        return {'message': 'name is required'}, 400
-    if not data.get('category_id'):
-        return {'message': 'category_id is required'}, 400
-    if data.get('cost') is None:
-        return {'message': 'cost is required'}, 400
-    if data.get('price') is None:
-        return {'message': 'price is required'}, 400
-    if data.get('stock') is None:
-        return {'message': 'stock is required'}, 400
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({'message': 'No product provided'}), 400
 
-    product_id = data.get('id')
-    product_obj = Product.query.get(product_id)
-    if not product_obj:
-        return {'message': 'Product not found!'}, 404
+        required_fields = ['id', 'name', 'category_id', 'cost', 'price', 'stock']
+        for field in required_fields:
+            if data.get(field) is None:
+                return jsonify({'message': f'{field} is required'}), 400
 
-    product_obj.name = data.get('name')
-    product_obj.category_id = data.get('category_id')
-    product_obj.cost = data.get('cost')
-    product_obj.price = data.get('price')
-    product_obj.stock = data.get('stock')
-    db.session.commit()
+        # Find the product
+        product = Product.query.get(data['id'])
+        if not product:
+            return jsonify({'message': 'Product not found'}), 404
 
-    updated_product = get_product_detail(product_id)
-    return {
-        'status': 'Product updated successfully',
-        'product': updated_product
-    }, 200
+        # Check category exists
+        category = Category.query.get(data['category_id'])
+        if not category:
+            return jsonify({'message': 'Category not found'}), 404
+
+        # Update product fields
+        product.name = data['name']
+        product.category_id = data['category_id']
+        product.cost = Decimal(str(data['cost']))
+        product.price = Decimal(str(data['price']))
+        product.stock = data['stock']
+
+        db.session.commit()
+
+        return jsonify({
+            'message': 'Product updated successfully',
+            'product': {
+                'id': product.id,
+                'name': product.name,
+                'category_id': product.category_id,
+                'category_name': product.category.name,
+                'cost': float(product.cost),
+                'price': float(product.price),
+                'stock': product.stock
+            }
+        }), 200
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({'error': str(e)}), 500
 
 @app.delete('/product/delete')
 def delete_product():
